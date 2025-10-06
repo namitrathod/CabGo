@@ -29,4 +29,7 @@ router.put('/:rideId/status', [
 ], rideController.updateRideStatus);
 router.get('/driver/current', auth.authenticatedriver, rideController.getDriverCurrentRide);
 
+// Payment
+router.post('/:rideId/checkout', auth.authenticateUser, rideController.createCheckoutSession);
+
 module.exports = router;

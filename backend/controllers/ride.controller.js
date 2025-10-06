@@ -2,6 +2,12 @@ const Ride = require('../models/ride.model');
 const driverModel = require('../models/driver.model');
 const { validationResult } = require('express-validator');
 const userModel = require('../models/user.model');
+let stripe = null;
+try {
+  if (process.env.STRIPE_SECRET_KEY) {
+    stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+  }
+} catch (e) {}
 
 // Create a new ride request
 module.exports.createRide = async (req, res) => {
@@ -261,6 +267,38 @@ module.exports.getDriverCurrentRide = async (req, res) => {
         console.error('Error fetching driver current ride:', error);
         res.status(500).json({ message: 'Internal server error' });
     }
+};
+
+// Create Stripe Checkout session for card payment
+module.exports.createCheckoutSession = async (req, res) => {
+  try {
+    if (!stripe) return res.status(500).json({ message: 'Stripe not configured' });
+    const { rideId } = req.params;
+    const ride = await Ride.findById(rideId).lean();
+    if (!ride) return res.status(404).json({ message: 'Ride not found' });
+    const amount = Math.max(1, Math.round((ride.fare || 0) * 100)); // cents, at least 1
+    const frontend = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      payment_method_types: ['card'],
+      line_items: [
+        {
+          price_data: {
+            currency: 'usd',
+            product_data: { name: 'Ride payment' },
+            unit_amount: amount
+          },
+          quantity: 1
+        }
+      ],
+      success_url: `${frontend}/payment-success?rideId=${rideId}`,
+      cancel_url: `${frontend}/payment-cancel?rideId=${rideId}`
+    });
+    return res.json({ url: session.url });
+  } catch (e) {
+    console.error('Stripe session error:', e);
+    return res.status(500).json({ message: 'Failed to create checkout session' });
+  }
 };
 
 // Cancel current ride (user)

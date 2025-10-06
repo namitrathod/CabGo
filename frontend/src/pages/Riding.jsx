@@ -7,6 +7,8 @@ const Riding = () => {
     const mapRef = useRef(null)
     const map = useRef(null)
     const [routeDrawn, setRouteDrawn] = useState(false)
+    const userMarkerRef = useRef(null)
+    const [payChoice, setPayChoice] = useState(localStorage.getItem('payChoice') || 'cash')
     const [showPayment, setShowPayment] = useState(false)
     const navigate = useNavigate()
 
@@ -60,6 +62,23 @@ const Riding = () => {
         } catch (_) {}
     }, [routeDrawn])
 
+    // Live user marker update every second
+    useEffect(() => {
+        const m = map.current
+        if (!m) return
+        let id
+        if (navigator.geolocation) {
+            id = navigator.geolocation.watchPosition((pos) => {
+                const lngLat = [pos.coords.longitude, pos.coords.latitude]
+                if (userMarkerRef.current) userMarkerRef.current.remove()
+                userMarkerRef.current = new mapboxgl.Marker({ color: '#2563eb' })
+                    .setLngLat(lngLat)
+                    .addTo(m)
+            }, ()=>{}, { enableHighAccuracy: true, maximumAge: 0, timeout: 2000 })
+        }
+        return () => { try { navigator.geolocation.clearWatch(id) } catch(_){} }
+    }, [])
+
     return (
         <div className="h-screen overflow-hidden">
             <Link to='/home' className='fixed right-2 top-2 h-10 w-10 bg-white flex items-center justify-center rounded-full'>
@@ -98,12 +117,48 @@ const Riding = () => {
                             <i className="ri-currency-line"></i>
                             <div>
                                 <h3 className='text-lg font-medium'>${localStorage.getItem('lastFare') || ''} </h3>
-                                <p className='text-sm -mt-1 text-gray-600'>Cash Payment</p>
+                                <div className='mt-1 flex items-center gap-3'>
+                                  <label className='flex items-center gap-1 text-sm'>
+                                    <input type='radio' name='pay' checked={payChoice==='cash'} onChange={()=>{ setPayChoice('cash'); localStorage.setItem('payChoice','cash'); }} />
+                                    Cash
+                                  </label>
+                                  <label className='flex items-center gap-1 text-sm'>
+                                    <input type='radio' name='pay' checked={payChoice==='card'} onChange={()=>{ setPayChoice('card'); localStorage.setItem('payChoice','card'); }} />
+                                    Card
+                                  </label>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
-                <button onClick={()=> setShowPayment(true)} className='w-full mt-5 bg-green-600 text-white font-semibold p-2 rounded-lg'>Make a Payment</button>
+                {payChoice==='cash' ? (
+                  <button onClick={()=> setShowPayment(true)} className='w-full mt-5 bg-green-600 text-white font-semibold p-2 rounded-lg'>Make a Payment</button>
+                ) : (
+                  <button onClick={async ()=>{
+                    try {
+                      const token = localStorage.getItem('token');
+                      const rideId = localStorage.getItem('lastRideId');
+                      if (!rideId) {
+                        alert('No active ride found.');
+                        return;
+                      }
+                      const res = await fetch(`${import.meta.env.VITE_BASE_URL}/rides/${rideId}/checkout`, { method:'POST', headers: { 'Content-Type':'application/json', Authorization: `Bearer ${token}` } })
+                      if (!res.ok) {
+                        const err = await res.json().catch(()=>({}));
+                        alert(err?.message || 'Failed to create checkout session');
+                        return;
+                      }
+                      const data = await res.json();
+                      if (data?.url) {
+                        window.location.assign(data.url);
+                      } else {
+                        alert('Payment link unavailable');
+                      }
+                    } catch (e) {
+                      alert('Payment initialization failed');
+                    }
+                  }} className='w-full mt-5 bg-indigo-600 text-white font-semibold p-2 rounded-lg'>Pay with Card</button>
+                )}
             </div>
             {showPayment && (
                 <div className='fixed inset-0 bg-black/40 flex items-center justify-center z-50'>

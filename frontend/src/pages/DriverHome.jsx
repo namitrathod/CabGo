@@ -142,6 +142,8 @@ const DriverHome = () => {
                     localStorage.setItem('lastRideId', data.ride._id);
                 }
             } catch (_) {}
+            // Immediately navigate to routing view so driver sees route to pickup
+            try { navigate('/driver-routing'); } catch (_) {}
         });
 
         socket.on('ride-offer', (payload) => {

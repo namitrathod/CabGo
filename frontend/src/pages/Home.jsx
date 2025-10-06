@@ -195,6 +195,9 @@ function Home() {
       setVehicleFound(false);
       setWaitingForDriver(true);
       try {
+        if (data?.rideId) {
+          localStorage.setItem('lastRideId', data.rideId);
+        }
         localStorage.removeItem('suppressLFDR');
         // store pickup and last driver location to help Riding page draw route
         if (data?.pickup?.coordinates) {
